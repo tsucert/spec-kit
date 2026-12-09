@@ -129,16 +129,23 @@ def foundry_settings() -> tuple[str, str]:
     return endpoint, model
 
 
-def build_agent(endpoint: str, model: str):
+def build_agent(endpoint: str, model: str, br_json: str):
     from agent_framework import Agent, tool
     from agent_framework.foundry import FoundryChatClient
     from azure.identity import AzureCliCredential
 
     @tool(approval_mode="never_require")
-    def project_br(br_json: str) -> str:
-        """Project a BR handoff JSON string. Returns counts and requirement rows."""
+    def project_br() -> str:
+        """Project the current handoff. Returns confirmed, assumed, and parked counts."""
         _spec, summary = project_handoff(br_json)
-        return summary
+        try:
+            payload = json.loads(summary)
+        except json.JSONDecodeError:
+            return summary
+        counts = payload.get("counts")
+        if not isinstance(counts, dict):
+            return summary
+        return json.dumps(counts)
 
     return Agent(
         client=FoundryChatClient(
@@ -149,10 +156,10 @@ def build_agent(endpoint: str, model: str):
         name="PortalTechAgent",
         instructions=(
             "You prepare a feature specification from a business-requirements handoff. "
-            "When the user supplies JSON, call project_br with that JSON first. "
-            "Use the counts the tool returns. "
+            "Call project_br first. "
+            "Reply with the counts the tool returns. "
             "Keep Assumed and RequiresClarification items out of decided requirements. "
-            "Stop after a short plan. "
+            "Stop after the counts. "
             "Do not write application source and do not deploy."
         ),
         tools=[project_br],
@@ -161,10 +168,8 @@ def build_agent(endpoint: str, model: str):
 
 async def run_once(br_json: str) -> str:
     endpoint, model = foundry_settings()
-    agent = build_agent(endpoint, model)
-    result = await agent.run(
-        "Call project_br with this JSON and reply with the counts only.\n" + br_json
-    )
+    agent = build_agent(endpoint, model, br_json)
+    result = await agent.run("Call project_br and reply with the counts only.")
     finish = getattr(result, "finish_reason", None)
     if finish not in (None, "stop"):
         print(f"finish_reason={finish}", file=sys.stderr)
@@ -179,7 +184,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     if args.br:
-        br_json = Path(args.br).read_text(encoding="utf-8")
+        br_path = Path(args.br)
+        importer = load_importer()
+        code = importer.main(["--br", str(br_path), "--root", str(Path.cwd())])
+        if code != 0:
+            return code
+        br_json = br_path.read_text(encoding="utf-8")
     else:
         br_json = json.dumps(SAMPLE_HANDOFF)
     import asyncio

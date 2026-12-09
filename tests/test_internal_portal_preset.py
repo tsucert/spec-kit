@@ -155,6 +155,89 @@ def test_rejects_non_handoff(tmp_path: Path, capsys):
     assert "business-requirements-handoff" in capsys.readouterr().err
 
 
+def test_prefixed_ids_and_formula_rows_stay_single(tmp_path: Path):
+    importer = _importer()
+    source = tmp_path / "BR-v1.json"
+    source.write_text(
+        json.dumps(
+            {
+                "schemaVersion": "1.0",
+                "recordType": "business-requirements-handoff",
+                "solutionName": "energy-converter",
+                "items": [
+                    {
+                        "id": "BR-033",
+                        "category": "calculation",
+                        "status": "Confirmed",
+                        "statement": "Energy (Btu) = amount times Btu per unit of From.",
+                    }
+                ],
+                "calculations": [
+                    {
+                        "name": "Energy (Btu)",
+                        "formula": "amount × BtuPerUnit[From]",
+                        "status": "Confirmed",
+                    },
+                    {
+                        "name": "Unused factor",
+                        "formula": "amount × 1",
+                        "status": "Confirmed",
+                    },
+                ],
+                "integrationDependencies": [
+                    {
+                        "statement": "Open the tile.",
+                        "status": "Confirmed",
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    project = tmp_path / "project"
+    project.mkdir()
+
+    assert importer.main(["--br", str(source), "--root", str(project)]) == 0
+
+    spec = (project / "specs" / "001-energy-converter" / "spec.md").read_text(encoding="utf-8")
+    requirements = spec.split("### Functional Requirements", 1)[1].split("### Key Entities", 1)[0]
+    assert "BR-BR-033" not in spec
+    assert "BR-033" in requirements
+    assert "BR-calculation-1" not in spec
+    assert "Unused factor" not in spec
+    assert "Open the tile." in requirements
+    assert "**(Confirmed):**" not in requirements
+
+
+def test_formula_only_calculation_is_kept(tmp_path: Path):
+    importer = _importer()
+    source = tmp_path / "BR-v1.json"
+    source.write_text(
+        json.dumps(
+            {
+                "schemaVersion": "1.0",
+                "recordType": "business-requirements-handoff",
+                "solutionName": "factor-only",
+                "calculations": [
+                    {
+                        "name": "Diesel cost",
+                        "formula": "DGE × diesel price",
+                        "status": "Confirmed",
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    project = tmp_path / "project"
+    project.mkdir()
+
+    assert importer.main(["--br", str(source), "--root", str(project)]) == 0
+    spec = (project / "specs" / "001-factor-only" / "spec.md").read_text(encoding="utf-8")
+    assert "Diesel cost: DGE × diesel price" in spec
+    assert "**(Confirmed):**" not in spec
+
+
 def test_composed_gates(project_dir):
     import yaml
     from specify_cli.presets import PresetManager, PresetResolver

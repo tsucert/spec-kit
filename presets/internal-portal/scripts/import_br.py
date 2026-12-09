@@ -157,6 +157,9 @@ def project(data: dict) -> list[dict]:
 
     def add(row: dict) -> None:
         statement = normalize(row.get("statement") or "")
+        if not statement:
+            return
+        row["statement"] = statement
         row_id = row.get("id") or ""
         if row_id:
             existing = next((current for current in rows if current["id"] == row_id), None)
@@ -215,6 +218,16 @@ def project(data: dict) -> list[dict]:
             if category == "user" and any(current["category"] == "user" for current in rows):
                 continue
             statement = statement_for(entry, category)
+            if not normalize(statement):
+                continue
+            if (
+                category == "calculation"
+                and not entry.get("id")
+                and any(row["category"] == "calculation" and row.get("statement") for row in rows)
+            ):
+                continue
+            if name_already_recorded(rows, entry):
+                continue
             status = status_for_named(entry, category)
             row_id = entry.get("id") or f"{category}-{index}"
             note = ""
@@ -367,11 +380,11 @@ def render_spec(data: dict, feature_dir: str, source_name: str, digest: str) -> 
                 "",
                 "**Why this priority**: The business handoff did not rank this separately, so confirmed features stay co-equal.",
                 "",
-                f"**Independent Test**: Check BR-{story['id']} with synthetic data. Do not connect to a live system.",
+                f"**Independent Test**: Check {requirement_label(story['id'])} with synthetic data. Do not connect to a live system.",
                 "",
                 "**Acceptance Scenarios**:",
                 "",
-                f"1. **Given** the target user, **When** this behavior is reviewed, **Then** BR-{story['id']} holds: {story['statement']}",
+                f"1. **Given** the target user, **When** this behavior is reviewed, **Then** {requirement_label(story['id'])} holds: {story['statement']}",
                 "",
                 "---",
                 "",
@@ -393,7 +406,7 @@ def render_spec(data: dict, feature_dir: str, source_name: str, digest: str) -> 
     if not confirmed:
         lines.append("- No confirmed requirement was present in the handoff.")
     for row in confirmed:
-        lines.append(f"- **BR-{row['id']}** (Confirmed): {normalize(row['statement'])}")
+        lines.append(f"- **{requirement_label(row['id'])}** (Confirmed): {normalize(row['statement'])}")
     lines.extend(
         [
             "",
@@ -415,14 +428,14 @@ def render_spec(data: dict, feature_dir: str, source_name: str, digest: str) -> 
     if not assumed:
         lines.append("- None.")
     for row in assumed:
-        lines.append(f"- **BR-{row['id']}** (Assumed): {normalize(row['statement'])}")
+        lines.append(f"- **{requirement_label(row['id'])}** (Assumed): {normalize(row['statement'])}")
     lines.extend(["", "## Parked", ""])
     parked = [row for row in rows if row["bucket"] == "parked"]
     if not parked:
         lines.append("- None.")
     for row in parked:
         lines.append(
-            f"- **BR-{row['id']}** ({row['status']}): {normalize(row['statement'])}"
+            f"- **{requirement_label(row['id'])}** ({row['status']}): {normalize(row['statement'])}"
         )
     lines.extend(["", "## Out of scope", ""])
     simulated = [row for row in rows if row["bucket"] == "simulated"]
@@ -456,7 +469,7 @@ def render_spec(data: dict, feature_dir: str, source_name: str, digest: str) -> 
         lines.append("- Named fields and items agree.")
     else:
         for row in notes:
-            lines.append(f"- **BR-{row['id']}**: {row['note']}")
+            lines.append(f"- **{requirement_label(row['id'])}**: {row['note']}")
     lines.append("")
     return "\n".join(lines)
 
@@ -491,15 +504,37 @@ def status_note(status: object) -> str:
     return f"Status {status!r} is not Confirmed, Assumed, or RequiresClarification."
 
 
+def requirement_label(row_id: object) -> str:
+    text = str(row_id)
+    if text.lower().startswith("br-"):
+        return text
+    return f"BR-{text}"
+
+
+def name_already_recorded(rows: list[dict], entry: dict) -> bool:
+    """Skip a named field when its name already appears in an items statement."""
+    name = normalize(str(entry.get("name") or ""))
+    if len(name) < 6:
+        return False
+    return any(name in normalize(row.get("statement") or "") for row in rows)
+
+
 def statement_for(entry: dict, category: str) -> str:
     if category == "user":
         return str(entry.get("role") or "")
     if category == "integration":
         system = str(entry.get("system") or "")
         need = str(entry.get("need") or "")
-        return f"{system}: {need}".strip(": ")
+        combined = f"{system}: {need}".strip(": ")
+        if combined:
+            return combined
+        return str(entry.get("statement") or "")
     if category == "calculation":
-        return str(entry.get("statement") or entry.get("expression") or "")
+        text = str(entry.get("statement") or entry.get("expression") or entry.get("formula") or "")
+        name = str(entry.get("name") or "")
+        if name and text and not text.startswith(name):
+            return f"{name}: {text}"
+        return text or name
     return str(entry.get("statement") or entry.get("name") or entry.get("action") or "")
 
 
