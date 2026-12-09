@@ -6,6 +6,10 @@ import importlib.util
 import json
 from pathlib import Path
 
+from tests.specify_cli.presets import _fixtures
+
+temp_dir = _fixtures.temp_dir
+project_dir = _fixtures.project_dir
 
 REPO_ROOT = Path(__file__).parents[1]
 PRESET_DIR = REPO_ROOT / "presets" / "internal-portal"
