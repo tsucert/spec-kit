@@ -3,7 +3,8 @@
 The model is called through Microsoft Foundry. Spec Kit stays a local tool.
 This process does not deploy the agent.
 
-Environment variables, first match wins:
+Environment variables, first match wins. A gitignored `.env` beside this file
+is loaded on startup. Variables already set in the shell are left unchanged.
 
 - Endpoint: FOUNDRY_PROJECT_ENDPOINT or AZURE_AI_PROJECT_ENDPOINT
 - Model deployment: FOUNDRY_MODEL or AZURE_AI_MODEL_DEPLOYMENT_NAME
@@ -20,6 +21,10 @@ import json
 import os
 import sys
 from pathlib import Path
+
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parent / ".env")
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 IMPORTER_PATH = REPO_ROOT / "presets" / "internal-portal" / "scripts" / "import_br.py"
