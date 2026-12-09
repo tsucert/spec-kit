@@ -1,0 +1,72 @@
+schema_version: "1.0"
+
+preset:
+  id: "internal-portal"
+  name: "Internal Portal handoff"
+  version: "1.0.0"
+  description: "Import a Dashboard Agent business-requirements handoff and keep planning inside Internal Portal constraints. Implementation stays off."
+  author: "Certarus"
+  license: "MIT"
+
+requires:
+  speckit_version: ">=0.9.0"
+
+provides:
+  templates:
+    - type: "command"
+      name: "speckit.import-br"
+      file: "commands/speckit.import-br.md"
+      description: "Import BR-vN.json into a feature spec without rewriting requirements"
+
+    - type: "command"
+      name: "speckit.specify"
+      file: "commands/speckit.specify.md"
+      description: "Send a business-requirements JSON file to the importer"
+      strategy: "prepend"
+
+    - type: "command"
+      name: "speckit.plan"
+      file: "commands/speckit.plan.md"
+      description: "Cite BR ids, name one primary project, and park undecided items"
+      strategy: "prepend"
+
+    - type: "command"
+      name: "speckit.tasks"
+      file: "commands/speckit.tasks.md"
+      description: "Create tasks only from accepted plan decisions"
+      strategy: "prepend"
+
+    - type: "command"
+      name: "speckit.implement"
+      file: "commands/speckit.implement.md"
+      description: "Refuse implementation; this preset stops at tasks"
+      strategy: "replace"
+
+    - type: "command"
+      name: "speckit.constitution"
+      file: "commands/speckit.constitution.md"
+      description: "Keep the Internal Portal section verbatim"
+      strategy: "prepend"
+
+    - type: "template"
+      name: "spec-template"
+      file: "templates/spec-addendum.md"
+      description: "Trace section for a business-requirements handoff"
+      strategy: "append"
+
+    - type: "template"
+      name: "plan-template"
+      file: "templates/plan-addendum.md"
+      description: "Decision and parked tables required before tasks"
+      strategy: "append"
+
+    - type: "template"
+      name: "constitution-template"
+      file: "templates/constitution-addendum.md"
+      description: "Internal Portal constraints"
+      strategy: "append"
+
+tags:
+  - "internal-portal"
+  - "business-requirements"
+  - "brownfield"
